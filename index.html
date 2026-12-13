@@ -10,7 +10,7 @@ body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;backgr
 button{font-family:inherit}
 header.top{background:var(--y);color:var(--onY);padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5;box-shadow:0 2px 8px #0002}
 header.top img{height:42px;width:42px;border-radius:50%;object-fit:cover;background:#fff}
-header.top b{font-size:19px;flex:1;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loginbtn{background:#fff;color:#111;border:0;border-radius:999px;padding:8px 16px;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 2px 6px #0003;white-space:nowrap}header.top b{font-size:19px;flex:1;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .w{max-width:980px;margin:auto;padding:12px 14px 120px}
 .hero{background:linear-gradient(135deg,var(--r),#7a0d12);color:#fff;border-radius:20px;padding:18px;margin:4px 0 10px;display:flex;gap:14px;align-items:center}
 .hero img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#fff;flex:none;border:3px solid var(--y)}
@@ -87,13 +87,19 @@ const FLOW=t=>t=='entrega'?[0,1,3,4]:[0,1,2,4];
 const PAL=[['Yakicaldo','#FFC20E','#E31E24'],['Pimenta','#FF9F1C','#C1121F'],['Sol e Verde','#FFD60A','#2E7D32'],['Noite','#FFC20E','#FF4D4D'],['Personalizada']];
 const DEMO=!(typeof FIREBASE_CONFIG!=='undefined'&&FIREBASE_CONFIG&&FIREBASE_CONFIG.apiKey);
 const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let S={st:{name:'YAKICALDO',open:true,wa:'5521971085650',pay:'PIX\nDinheiro\nCartão de crédito\nCartão de débito'},P:[],C:[],O:[],cart:[],cat:'',q:'',f:{type:'entrega',pay:'PIX',...lsGet('yk_f',{})},c:{},e:null,m:null,sel:null,sheet:'',tab:'ped',of:'ativos',rp:'7',cq:'',adm:false,done:null,track:null,coupon:null,lg:{},err:'',last:lsGet('yk_last',null)};
-let db,auth,unsubT,unsubL,unsubO,seenO=null;
+const DEFAULT_LOJA='yakicaldo';
+const LOJA=((new URLSearchParams(location.search).get('loja')||DEFAULT_LOJA)+'').toLowerCase().replace(/[^a-z0-9_-]/g,'')||DEFAULT_LOJA;
+const P=x=>'lojas/'+LOJA+'/'+x;
+const YAKI=DEMO||LOJA==='yakicaldo';
+const PAYDEF='PIX\nDinheiro\nCartão de crédito\nCartão de débito';
+const GENERIC_LOGO='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#FFC20E"/><text x="32" y="43" font-size="30" text-anchor="middle">🍽</text></svg>');
+let S={st:YAKI?{name:'YAKICALDO',open:true,wa:'5521971085650',pay:PAYDEF}:{name:'',open:true,wa:'',pay:PAYDEF},LJ:[],nl:{},sa:false,off:false,P:[],C:[],O:[],cart:[],cat:'',q:'',f:{type:'entrega',pay:'PIX',...lsGet('yk_f',{})},c:{},e:null,m:null,sel:null,sheet:'',tab:'ped',of:'ativos',rp:'7',cq:'',adm:false,done:null,track:null,coupon:null,lg:{},err:'',last:lsGet('yk_last_'+LOJA,null)};
+let db,auth,unsubT,unsubL,unsubO,unsubJ,unsubD=[],seenO=null;
 
 /* ---------- banco local (modo demonstração) ---------- */
 function LocalDB(){const K='yk_demo',get=()=>lsGet(K,{}),ls=[],ping=()=>ls.forEach(f=>f()),sub=f=>{ls.push(f);f();return()=>ls.splice(ls.indexOf(f),1)};
  const doc=p=>({path:p,set:async v=>{const d=get();d[p]=JSON.parse(JSON.stringify(v));lsSet(K,d);ping()},update:async v=>{const d=get();d[p]={...(d[p]||{}),...JSON.parse(JSON.stringify(v))};lsSet(K,d);ping()},delete:async()=>{const d=get();delete d[p];lsSet(K,d);ping()},onSnapshot:cb=>sub(()=>{const v=get()[p];cb({exists:!!v,data:()=>v})})});
- return{doc,collection:c=>({onSnapshot:cb=>sub(()=>{const d=get();cb({docs:Object.keys(d).filter(k=>k.startsWith(c+'/')).map(k=>({data:()=>d[k]}))})})}),
+ return{doc,collection:c=>({onSnapshot:cb=>sub(()=>{const d=get();cb({docs:Object.keys(d).filter(k=>k.startsWith(c+'/')&&!k.slice(c.length+1).includes('/')).map(k=>({id:k.split('/').pop(),data:()=>d[k]}))})})}),
   batch:()=>{const ops=[];return{set:(r,v)=>ops.push(()=>r.set(v)),update:(r,v)=>ops.push(()=>r.update(v)),delete:r=>ops.push(()=>r.delete()),commit:async()=>{for(const f of ops)await f()}}}}}
 
 /* ---------- utilidades ---------- */
@@ -103,7 +109,7 @@ function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)
 const fd=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const waNum=t=>{const d=String(t||'').replace(/\D/g,'');return d.length<=11?'55'+d:d};
 const lum=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return 1;const v=[0,2,4].map(i=>parseInt(m[1].substr(i,2),16)/255).map(c=>c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4));return .2126*v[0]+.7152*v[1]+.0722*v[2]};
-const LOGO=()=>S.st.logo||LOGO_DEFAULT;
+const LOGO=()=>S.st.logo||(YAKI?LOGO_DEFAULT:GENERIC_LOGO);
 function pal(){let p=PAL[S.st.pal||0]||PAL[0];if((S.st.pal||0)==4)p=['',S.st.c1||'#FFC20E',S.st.c2||'#E31E24'];const r=document.documentElement.style;r.setProperty('--y',p[1]);r.setProperty('--r',p[2]);r.setProperty('--onY',lum(p[1])>.4?'#2b1a14':'#ffffff');
  const dark=S.st.pal==3;['--d','--bg','--c','--b','--mut'].forEach(k=>r.removeProperty(k));if(dark){const v={'--d':'#fff3d6','--bg':'#1d1612','--c':'#2b211b','--b':'#4a3a2c','--mut':'#b9a893'};for(const k in v)r.setProperty(k,v[k])}
  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=p[1]}
@@ -127,28 +133,30 @@ function totals(){const sub=S.cart.reduce((a,i)=>a+itT(i),0);let fee=0,free=fals
  if(S.f.type=='entrega'){const m=L(S.st.fees).find(x=>x[0].toLowerCase()==(S.f.bairro||'').trim().toLowerCase());fee=m?num(m[1]):0;if(fee&&num(S.st.freeFrom)&&sub>=num(S.st.freeFrom)){fee=0;free=true}}
  let d=0;if(S.coupon){d=S.coupon.pct?sub*S.coupon.v/100:S.coupon.v;d=Math.min(d,sub)}return{sub,fee,free,d,t:sub+fee-d}}
 function orderMsg(o){const it=Array.isArray(o.items)?o.items:[];return`*Pedido #${o.n}*\n`+it.map(i=>`${i.q}x ${i.name}${i.ad.length?' (+ '+i.ad.map(a=>a[0]).join(', ')+')':''}${i.obs?' – '+i.obs:''} – ${R(itT(i))}`).join('\n')+`\n\nSubtotal: ${R(num(o.total)-num(o.fee)+num(o.disc))}\nEntrega: ${o.type=='entrega'?R(o.fee):'Retirada'}${num(o.disc)?'\nDesconto: -'+R(o.disc)+(o.coupon?' ('+o.coupon+')':''):''}\n*Total: ${R(o.total)}*\n\nCliente: ${o.name} (${o.tel})\n${o.type=='entrega'?`Endereço: ${o.rua}, ${o.num} – ${o.bairro}${o.ref?' ('+o.ref+')':''}`:'Retirada no local'}\nPagamento: ${o.pay}${o.troco?' (troco para '+o.troco+')':''}`}
-const shareLink=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+const lojaLink=id=>location.origin+location.pathname.replace(/index\.html$/,'')+(id===DEFAULT_LOJA?'':'?loja='+id);
+const shareLink=()=>lojaLink(LOJA);
 
 /* ---------- RENDER: cliente ---------- */
 function render(force){pal();const a=document.activeElement;if(!force&&a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
+ if(S.off&&!S.adm){document.title='Cardápio indisponível';document.getElementById('app').innerHTML=`<header class="top"><img src="${E(LOGO())}" alt=""><b>${E(S.st.name||'Cardápio')}</b></header><div class="w"><div class="hero"><div><h2>Cardápio indisponível</h2><div>Esta loja não está disponível no momento. Confira o link ou fale com o estabelecimento.</div></div></div><p><small><span style="text-decoration:underline;cursor:pointer;opacity:.7" data-a="acc">🔒 Acesso da loja</span></small></p></div>`+(S.sheet=='login'?loginSheet():'');return}
  const st=S.st,open=isOpen(),q=S.q.toLowerCase(),cats=catList().filter(c=>c.on!==false),vis=new Set(cats.map(c=>c.name)),
   list=S.P.filter(p=>vis.has(p.cat||'Geral')&&(!S.cat||(p.cat||'Geral')==S.cat)&&(!q||(p.name+' '+(p.desc||'')).toLowerCase().includes(q))),
   usedCats=cats.filter(c=>S.P.some(p=>(p.cat||'Geral')==c.name));
  const keep=[window.scrollY,document.querySelector('.sh')?.scrollTop,document.querySelector('.ac')?.scrollTop];
- document.title=(st.name||'Loja')+' – Peça online';
- let h=`<header class="top"><img src="${E(LOGO())}" alt=""><b>${E(st.name)}</b>${S.adm?`<button class="s" data-a="adm">⚙ Painel${pend()?' ('+pend()+')':''}</button>`:''}</header><div class="w">
+ document.title=(st.name||'Cardápio')+' – Peça online';
+ let h=`<header class="top"><img src="${E(LOGO())}" alt=""><b>${E(st.name)}</b>${S.adm?`<button class="loginbtn" data-a="adm">⚙ Painel${pend()?' ('+pend()+')':''}</button>`:`<button class="loginbtn" data-a="acc">Entrar</button>`}</header><div class="w">
  ${DEMO?'<div class="notice" style="border-style:solid;border-color:var(--y)">🧪 <b>Versão de demonstração</b> com dados de exemplo. Teste um pedido (cupom <b>DEMO10</b>) e veja o painel em <u data-a="acc" style="cursor:pointer">🔒 Acesso da loja</u> (qualquer e-mail e senha). <u data-a="reset" style="cursor:pointer">Reiniciar</u></div>':''}
  <div class="hero"><img src="${E(LOGO())}" alt=""><div><h2>${E(st.name)}</h2><div>${open?'🟢 Estamos recebendo pedidos':'🔴 Loja fechada no momento'}</div><div class="meta">${hoursTxt()?`<span class="pill">🕒 ${E(hoursTxt())}</span>`:''}${st.prep?`<span class="pill">⏱ ${E(st.prep)}</span>`:''}${num(st.min)?`<span class="pill">Pedido mín. ${R(st.min)}</span>`:''}${num(st.freeFrom)?`<span class="pill">Entrega grátis acima de ${R(st.freeFrom)}</span>`:''}</div></div></div>
  ${st.notice?`<div class="notice">📢 ${E(st.notice)}</div>`:''}
  ${S.last&&S.track!==null&&!S.done?`<div class="trk" data-a="seelast"><span>📦 Pedido #${E(S.last.n)}: <b>${E(STL[S.track]||'')}</b></span><span class="pr">Acompanhar ›</span></div>`:''}
  <button class="btn" data-a="menu">FAÇA SEU PEDIDO</button>
- ${GAL.length?`<h3>Nossos pratos</h3><div class="gal">${GAL.map(g=>`<img src="${g}" alt="Prato" loading="lazy">`).join('')}</div>`:''}
+ ${YAKI&&GAL.length?`<h3>Nossos pratos</h3><div class="gal">${GAL.map(g=>`<img src="${g}" alt="Prato" loading="lazy">`).join('')}</div>`:''}
  <input id="q" data-o="S" data-k="q" placeholder="🔍 Buscar no cardápio" value="${E(S.q)}">
  <div class="cats" id="menu"><span class="chip ${S.cat?'':'on'}" data-a="cat" data-x="">Todos</span>${usedCats.map(c=>`<span class="chip ${S.cat==c.name?'on':''}" data-a="cat" data-x="${E(c.name)}">${E(c.name)}</span>`).join('')}</div>`;
  if(!S.P.length)h+='<p>O cardápio ainda está sendo cadastrado. Volte em breve!</p>';
  else if(!list.length)h+='<p>Nenhum produto encontrado.</p>';
  h+=usedCats.filter(c=>list.some(p=>(p.cat||'Geral')==c.name)).map(c=>`<h3 class="sec">${E(c.name)}</h3><div class="grid p">${list.filter(p=>(p.cat||'Geral')==c.name).map(card).join('')}</div>`).join('');
- h+=`<p><small><b>Fale conosco:</b> <a href="https://wa.me/5521972101429">(21) 97210-1429</a> · <a href="https://wa.me/5521971085650">(21) 97108-5650</a><br>${E(st.addr||'')} ${st.wa?'· <a href="https://wa.me/'+E(st.wa.replace(/\D/g,''))+'">WhatsApp</a>':''}<br><span style="text-decoration:underline;cursor:pointer;opacity:.7" data-a="acc">🔒 Acesso da loja</span></small></p></div>`;
+ h+=`<p><small>${st.fone?'<b>Contato:</b> '+E(st.fone)+'<br>':YAKI?'<b>Fale conosco:</b> <a href="https://wa.me/5521972101429">(21) 97210-1429</a> · <a href="https://wa.me/5521971085650">(21) 97108-5650</a><br>':''}${E(st.addr||'')} ${st.wa?'· <a href="https://wa.me/'+E(st.wa.replace(/\D/g,''))+'">WhatsApp</a>':''}<br><span style="text-decoration:underline;cursor:pointer;opacity:.7" data-a="acc">🔒 Acesso da loja</span></small></p></div>`;
  if(items())h+=`<button class="btn fab" data-a="cart"><span>🛒 ${items()} item(ns)</span><span>Ver pedido · ${R(totals().sub)}</span></button>`;
  if(S.m)h+=modal();if(S.sheet=='cart')h+=cart();if(S.done)h+=done();if(S.sheet=='login')h+=loginSheet();if(S.sheet=='adm')h+=admin();if(S.e)h+=editor();
  document.getElementById('app').innerHTML=h;
@@ -189,9 +197,9 @@ function loginSheet(){const l=S.lg;return`<div class="ov"><div class="sh"><b sty
 /* ---------- RENDER: painel ---------- */
 const pend=()=>S.O.filter(o=>o.st==0).length;
 const act=o=>o.st>=0&&o.st<4;
-function admin(){const t=S.tab,tabs=[['ped','📋','Pedidos'],['dash','📊','Resumo'],['cad','🍲','Cardápio'],['cat','🗂','Categorias'],['cli','👥','Clientes'],['rel','📈','Relatórios'],['cfg','⚙️','Loja'],['div','📣','Divulgar']];
+function admin(){const t=S.tab,tabs=[['ped','📋','Pedidos'],['dash','📊','Resumo'],['cad','🍲','Cardápio'],['cat','🗂','Categorias'],['cli','👥','Clientes'],['rel','📈','Relatórios'],['cfg','⚙️','Loja'],['div','📣','Divulgar'],...(S.sa?[['lojas','🏬','Lojas']]:[])];
  let h=`<div class="adm"><div class="at"><b>${E(S.st.name)} · Painel</b><span><button class="s" data-a="logout">Sair</button><button class="s" data-a="x">Ver loja</button></span></div><nav class="an">${tabs.map(([k,i,n])=>`<button class="${t==k?'on':''}" data-a="tab" data-x="${k}"><i>${i}</i>${n}${k=='ped'&&pend()?`<em>${pend()}</em>`:''}</button>`).join('')}</nav><div class="ac"><div>`;
- h+=({ped:tPed,dash:tDash,cad:tCad,cat:tCat,cli:tCli,rel:tRel,cfg:tCfg,div:tDiv}[t]||tPed)();return h+'</div></div></div>'}
+ h+=({ped:tPed,dash:tDash,cad:tCad,cat:tCat,cli:tCli,rel:tRel,cfg:tCfg,div:tDiv,lojas:tLojas}[t]||tPed)();return h+'</div></div></div>'}
 function ordCard(o){const fl=FLOW(o.type),it=Array.isArray(o.items)?o.items:[],cls=o.st==0?'s0':o.st==4?'s4':o.st<0?'sx':'',nxt=fl[fl.indexOf(o.st)+1];
  return`<div class="o ord ${cls}"><div class="row"><b>#${E(o.n)} · ${E(o.name)}</b><span class="tg ${o.st==4?'ok':o.st<0?'bad':''}">${E(STL[o.st]||'')}</span></div><small>${fd(o.at)} · ${o.type=='entrega'?'🛵 Entrega':'🏪 Retirada'} · ${E(o.pay)}${o.troco?' (troco p/ '+E(o.troco)+')':''}</small>
  <div>📞 <a href="https://wa.me/${waNum(o.tel)}" target="_blank" rel="noopener">${E(o.tel)}</a></div>${o.type=='entrega'?`<div>📍 ${E(o.rua)}, ${E(o.num)} – ${E(o.bairro)}${o.ref?' ('+E(o.ref)+')':''}</div>`:''}
@@ -226,7 +234,7 @@ function tCat(){const cs=catList();
  return`<h3 style="margin-top:0">Categorias</h3><div class="row"><input id="nc" data-o="S" data-k="nc" placeholder="Nome da nova categoria (ex.: Caldos)" value="${E(S.nc||'')}" style="flex:1"><button class="btn sm" data-a="addcat">Adicionar</button></div>
  ${cs.map((c,i)=>`<div class="o row"><span><b>${E(c.name)}</b> <small>${S.P.filter(p=>(p.cat||'Geral')==c.name).length} produto(s)${c.on===false?' · oculta':''}</small></span><span><button class="s" data-a="catup" data-x="${i}" ${i?'':'disabled'}>↑</button><button class="s" data-a="catdn" data-x="${i}" ${i<cs.length-1?'':'disabled'}>↓</button><button class="s" data-a="catren" data-x="${i}">Renomear</button><button class="s" data-a="cattg" data-x="${i}">${c.on===false?'Mostrar':'Ocultar'}</button><button class="s bad" data-a="catdel" data-x="${i}">Excluir</button></span></div>`).join('')||'<p class="mut">Nenhuma categoria ainda.</p>'}`}
 function tCfg(){const c=S.c,f=(k,p,ta,lb)=>`${lb?`<label class="mut">${lb}</label>`:''}`+(ta?`<textarea data-o="c" data-k="${k}" placeholder="${E(p)}" rows="4">${E(c[k]||'')}</textarea>`:`<input data-o="c" data-k="${k}" placeholder="${E(p)}" value="${E(c[k]||'')}">`),sc=c.sched||{};
- return`<h3 style="margin-top:0">Configurações da loja</h3><h4>Dados da loja</h4>${f('name','Nome da loja')}<div class="row"><img class="thumb" src="${E(c.logo||LOGO_DEFAULT)}" alt=""><input type="file" accept="image/*" data-a="uplogo"></div>${f('wa','WhatsApp com DDD (ex.: 5521...)')}${f('addr','Endereço')}${f('notice','Aviso para os clientes (opcional)')}
+ return`<h3 style="margin-top:0">Configurações da loja</h3><h4>Dados da loja</h4>${f('name','Nome da loja')}<div class="row"><img class="thumb" src="${E(c.logo||LOGO())}" alt=""><input type="file" accept="image/*" data-a="uplogo"></div>${f('wa','WhatsApp com DDD (ex.: 5521...)')}${f('addr','Endereço')}${f('fone','Telefones de contato (texto livre, aparece no rodapé)')}${f('notice','Aviso para os clientes (opcional)')}
  <h4>Funcionamento</h4><label><input type="checkbox" data-o="c" data-k="open" ${c.open!==false?'checked':''}> Recebendo pedidos agora</label><br><label><input type="checkbox" data-o="c" data-k="auto" data-r="cfg" ${c.auto?'checked':''}> Abrir e fechar automaticamente pelos horários</label>
  ${c.auto?DAYS.map((d,i)=>{const w=sc[i]||{on:false,from:'11:00',to:'22:00'};return`<div class="dayr"><label><input type="checkbox" data-o="cs" data-d="${i}" data-k="on" ${w.on?'checked':''}>${d.slice(0,3)}</label><input type="time" data-o="cs" data-d="${i}" data-k="from" value="${w.from||'11:00'}"><input type="time" data-o="cs" data-d="${i}" data-k="to" value="${w.to||'22:00'}"></div>`}).join(''):f('hours','Horário de funcionamento (texto)')}
  ${f('prep','Tempo de preparo (ex.: 30 a 45 min)')}${f('min','Pedido mínimo (R$)')}
@@ -236,6 +244,9 @@ function tCfg(){const c=S.c,f=(k,p,ta,lb)=>`${lb?`<label class="mut">${lb}</labe
  <h4>Cores</h4><div>${PAL.map((p,i)=>`<button class="s ${(c.pal||0)==i?'on':''}" data-a="pal" data-x="${i}">${p[1]?`<i style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${p[1]};border:3px solid ${p[2]};vertical-align:middle"></i> `:'🎨 '}${p[0]}</button>`).join('')}</div>
  ${(c.pal||0)==4?`<div class="row"><label style="flex:1">Cor principal<input type="color" data-o="c" data-k="c1" data-r="pv" value="${c.c1||'#FFC20E'}"></label><label style="flex:1">Cor de destaque<input type="color" data-o="c" data-k="c2" data-r="pv" value="${c.c2||'#E31E24'}"></label></div>`:''}
  <div class="sticky"><button class="btn" data-a="savec">Salvar configurações</button></div>`}
+function tLojas(){const n=S.nl||{},l=S.LJ.slice().sort((a,b)=>String(a.nome||a.id).localeCompare(String(b.nome||b.id)));
+ return`<h3 style="margin-top:0">Lojas</h3><div class="o"><b>Nova loja</b><input data-o="nl" data-k="id" placeholder="Código no link (ex.: padaria-do-ze)" value="${E(n.id||'')}"><input data-o="nl" data-k="nome" placeholder="Nome da loja" value="${E(n.nome||'')}"><input data-o="nl" data-k="email" type="email" placeholder="E-mail do dono (login)" value="${E(n.email||'')}"><button class="btn sm" data-a="addloja">Criar loja</button><p class="mut">Depois de criar, cadastre esse e-mail em Firebase → Authentication → Usuários.</p></div>
+ ${l.map(x=>`<div class="o"><div class="row"><b>${E(x.nome||x.id)}</b><span class="tg ${x.ativo===false?'bad':'ok'}">${x.ativo===false?'Bloqueada':'Ativa'}</span></div><small>${E(x.id)} · ${E(x.donoEmail||'')}</small><div><button class="s" data-a="ljopen" data-x="${E(x.id)}">Abrir loja</button><button class="s" data-a="copy" data-x="${E(lojaLink(x.id))}">Copiar link</button><button class="s ${x.ativo===false?'ok':'bad'}" data-a="ljtg" data-x="${E(x.id)}">${x.ativo===false?'Ativar':'Bloquear'}</button></div></div>`).join('')||'<p class="mut">Nenhuma loja cadastrada.</p>'}`}
 function tDiv(){const link=shareLink();
  return`<h3 style="margin-top:0">Divulgar o cardápio</h3><div class="o"><b>Link do cardápio</b><input readonly value="${E(link)}" onclick="this.select()"><div><button class="s" data-a="copy" data-x="${E(link)}">Copiar link</button><button class="s" data-a="share">Compartilhar</button><a class="s" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Faça seu pedido na '+S.st.name+': '+link)}">WhatsApp</a></div></div>
  <div class="o" style="text-align:center"><b>QR Code</b><p class="mut">Imprima e cole no balcão, na embalagem ou no cartão.</p><div id="qrbox"><canvas id="qr" width="260" height="260" style="max-width:100%"></canvas><div><b>${E(S.st.name)}</b></div></div><button class="s" data-a="qrdl">⬇ Baixar PNG</button><button class="s" data-a="qrpr">🖨 Imprimir</button></div>
@@ -283,9 +294,9 @@ const A={
   S.sending=true;S.err='';render(1);
   const n=String(Date.now()).slice(-5),id='o'+Date.now(),o={id,n,name:f.name.trim(),tel:f.tel.trim(),type:f.type,rua:f.type=='entrega'?f.rua:'',num:f.type=='entrega'?f.num:'',bairro:f.type=='entrega'?f.bairro:'',ref:f.type=='entrega'?(f.ref||''):'',pay:f.pay,troco:f.pay=='Dinheiro'?(f.troco||''):'',items:S.cart,total:t.t,fee:t.fee,disc:t.d,coupon:S.coupon?S.coupon.code:'',st:0,at:Date.now(),hist:[{st:0,at:Date.now()}]};
   const msg=orderMsg(o);
-  try{const rest={...o,items:JSON.stringify(o.items)};await db.doc('orders/'+id).set(rest)}catch(e){console.warn(e);S.sending=false;S.err='Não foi possível enviar o pedido agora. Tente novamente ou chame a loja no WhatsApp.';return render(1)}
+  try{const rest={...o,items:JSON.stringify(o.items)};await db.doc(P('orders/'+id)).set(rest)}catch(e){console.warn(e);S.sending=false;S.err='Não foi possível enviar o pedido agora. Tente novamente ou chame a loja no WhatsApp.';return render(1)}
   lsSet('yk_f',{name:f.name,tel:f.tel,rua:f.rua||'',num:f.num||'',bairro:f.bairro||'',ref:f.ref||''});
-  S.last={id,n,type:o.type,msg,at:Date.now()};lsSet('yk_last',S.last);watchLast();
+  S.last={id,n,type:o.type,msg,at:Date.now()};lsSet('yk_last_'+LOJA,S.last);watchLast();
   S.done={...S.last,pay:o.pay};S.track=0;S.sheet='';S.cart=[];S.coupon=null;S.sending=false;render(1)},
  newo(){S.done=null;render(1)},
  seelast(){S.done={...S.last,pay:S.f.pay};render(1)},
@@ -294,11 +305,18 @@ const A={
  async login(){const l=S.lg;S.err='';try{if(!DEMO)await auth.signInWithEmailAndPassword((l.email||'').trim(),l.pw||'');S.adm=true;S.sheet='adm';S.c=JSON.parse(JSON.stringify(S.st));S.lg={};watchOrders()}catch(e){S.err='E-mail ou senha incorretos.'}render(1)},
  async logout(){try{if(!DEMO)await auth.signOut()}catch(e){}S.adm=false;S.sheet='';watchOrders();render(1)},
  tab(v){S.tab=v;render(1)},of(v){S.of=v;render(1)},rp(v){S.rp=v;render(1)},
- reset(){try{localStorage.removeItem('yk_demo');localStorage.removeItem('yk_last');localStorage.removeItem('yk_f')}catch(e){}location.reload()},
+ async addloja(){const n=S.nl||{},id=(n.id||'').toLowerCase().trim(),nome=(n.nome||'').trim(),em=(n.email||'').toLowerCase().trim();
+  if(!/^[a-z0-9][a-z0-9_-]{1,40}$/.test(id))return toast('Código inválido: use letras minúsculas, números e hífen.');
+  if(!nome||!/^\S+@\S+\.\S+$/.test(em))return toast('Informe o nome e um e-mail válido.');
+  if(S.LJ.some(x=>x.id==id))return toast('Já existe uma loja com esse código.');
+  try{await db.doc('lojas/'+id).set({nome,donoEmail:em,ativo:true,criadoEm:Date.now()});await db.doc('lojas/'+id+'/config/store').set({name:nome,open:true,wa:'',pay:PAYDEF});S.nl={};toast('Loja criada ✓ Agora crie o login do dono no Firebase.')}catch(e){console.warn(e);toast('Não foi possível criar a loja.')}render(1)},
+ ljopen(id){location.href=location.pathname+'?loja='+id},
+ async ljtg(id){const x=S.LJ.find(x=>x.id==id);if(!x||!confirm(x.ativo===false?'Ativar esta loja?':'Bloquear esta loja? O cardápio sai do ar.'))return;try{await db.doc('lojas/'+id).update({ativo:x.ativo===false})}catch(e){toast('Erro ao atualizar a loja')}},
+ reset(){try{localStorage.removeItem('yk_demo');localStorage.removeItem('yk_last_'+LOJA);localStorage.removeItem('yk_f')}catch(e){}location.reload()},
  async tgopen(){await save('config/store',{...S.st,open:S.st.open===false})},
  /* pedidos */
  async stt(x){const[id,s]=x.split(':'),o=S.O.find(o=>o.id==id);if(!o)return;const st=+s;
-  try{await stock(o,st);await db.doc('orders/'+id).update({st,stockDone:st>=1?true:st<0?false:!!o.stockDone,hist:[...(o.hist||[]),{st,at:Date.now()}]});await db.doc('status/'+id).set({st})}catch(e){console.warn(e);toast('Erro ao atualizar. Verifique o login/regras.')}},
+  try{await stock(o,st);await db.doc(P('orders/'+id)).update({st,stockDone:st>=1?true:st<0?false:!!o.stockDone,hist:[...(o.hist||[]),{st,at:Date.now()}]});await db.doc(P('status/'+id)).set({st})}catch(e){console.warn(e);toast('Erro ao atualizar. Verifique o login/regras.')}},
  cancel(id){if(confirm('Cancelar este pedido?'))A.stt(id+':-1')},
  wacli(id){const o=S.O.find(o=>o.id==id);if(!o)return;window.open('https://wa.me/'+waNum(o.tel)+'?text='+encodeURIComponent(`Olá, ${o.name}! Seu pedido #${o.n} na ${S.st.name}: ${STL[o.st]}.`),'_blank')},
  prt(id){const o=S.O.find(o=>o.id==id);if(!o)return;const w=window.open('','_blank','width=380,height=600');if(!w)return toast('Libere pop-ups para imprimir');w.document.write('<pre style="font:14px monospace;white-space:pre-wrap">'+E(S.st.name+'\n'+fd(o.at)+'\n\n'+orderMsg(o).replace(/\*/g,''))+'</pre>');w.document.close();w.print()},
@@ -319,9 +337,9 @@ const A={
   e.groups=(e.groups||[]).filter(g=>(g.name||'').trim()&&L(g.items).length).map(g=>({id:g.id,name:g.name.trim(),req:!!g.req,max:Math.max(0,parseInt(g.max)||0),items:g.items}));
   if(e.stock===''||e.stock==null)delete e.stock;else e.stock=Math.max(0,parseInt(e.stock)||0);
   if(!e.sizes)delete e.sizes;if(!e.addons)delete e.addons;
-  try{await db.doc('products/'+e.id).set(e);await ensureCat(e.cat);S.e=null;S.err='';toast('Produto salvo ✓')}catch(x){console.warn(x);S.err='Não foi possível salvar. Verifique o login e as regras do Firebase.'}render(1)},
- async tgl(id){const p=S.P.find(p=>p.id==id);try{await db.doc('products/'+id).set({...p,on:p.on===false})}catch(e){toast('Erro ao salvar')}},
- async delp(id){if(confirm('Excluir este produto?'))try{await db.doc('products/'+id).delete()}catch(e){toast('Erro ao excluir')}},
+  try{await db.doc(P('products/'+e.id)).set(e);await ensureCat(e.cat);S.e=null;S.err='';toast('Produto salvo ✓')}catch(x){console.warn(x);S.err='Não foi possível salvar. Verifique o login e as regras do Firebase.'}render(1)},
+ async tgl(id){const p=S.P.find(p=>p.id==id);try{await db.doc(P('products/'+id)).set({...p,on:p.on===false})}catch(e){toast('Erro ao salvar')}},
+ async delp(id){if(confirm('Excluir este produto?'))try{await db.doc(P('products/'+id)).delete()}catch(e){toast('Erro ao excluir')}},
  up(x,t){const f=t.files[0];if(!f)return;shrink(f,520,.7).then(d=>{S.e.img=d;render(1)},()=>toast('Não foi possível ler a imagem'))},
  rimg(){delete S.e.img;render(1)},
  /* categorias */
@@ -329,22 +347,22 @@ const A={
  async catup(i){await moveCat(+i,-1)},async catdn(i){await moveCat(+i,1)},
  async cattg(i){const c=catList()[+i];await writeCats(catList().map(x=>x.name==c.name?{...x,on:x.on===false}:x))},
  async catren(i){const c=catList()[+i],n=(prompt('Novo nome da categoria:',c.name)||'').trim();if(!n||n==c.name)return;if(catList().some(x=>x.name.toLowerCase()==n.toLowerCase()))return toast('Esse nome já existe');
-  const b=db.batch();S.P.filter(p=>(p.cat||'Geral')==c.name).forEach(p=>b.set(db.doc('products/'+p.id),{...p,cat:n}));await b.commit();await writeCats(catList().map(x=>x.name==c.name?{...x,name:n}:x));toast('Categoria renomeada ✓')},
- async catdel(i){const c=catList()[+i];if(S.P.some(p=>(p.cat||'Geral')==c.name))return toast('Mova ou exclua os produtos desta categoria antes.');if(!confirm('Excluir a categoria "'+c.name+'"?'))return;if(c.id)await db.doc('categories/'+c.id).delete()},
+  const b=db.batch();S.P.filter(p=>(p.cat||'Geral')==c.name).forEach(p=>b.set(db.doc(P('products/'+p.id)),{...p,cat:n}));await b.commit();await writeCats(catList().map(x=>x.name==c.name?{...x,name:n}:x));toast('Categoria renomeada ✓')},
+ async catdel(i){const c=catList()[+i];if(S.P.some(p=>(p.cat||'Geral')==c.name))return toast('Mova ou exclua os produtos desta categoria antes.');if(!confirm('Excluir a categoria "'+c.name+'"?'))return;if(c.id)await db.doc(P('categories/'+c.id)).delete()},
  /* loja */
  pal(x){S.c.pal=+x;S.st={...S.st,pal:+x};render(1)},
- async savec(){const c=JSON.parse(JSON.stringify(S.c));try{await db.doc('config/store').set(c);S.st={...S.st,...c};toast('Configurações salvas ✓')}catch(x){toast('Não foi possível salvar. Verifique o login e as regras.')}render(1)},
+ async savec(){const c=JSON.parse(JSON.stringify(S.c));try{await db.doc(P('config/store')).set(c);S.st={...S.st,...c};toast('Configurações salvas ✓')}catch(x){toast('Não foi possível salvar. Verifique o login e as regras.')}render(1)},
  uplogo(x,t){const f=t.files[0];if(!f)return;shrink(f,240,.8).then(d=>{S.c.logo=d;S.st={...S.st,logo:d};render(1)},()=>toast('Não foi possível ler a imagem'))},
  share(){const l=shareLink();if(navigator.share)navigator.share({title:S.st.name,text:'Faça seu pedido na '+S.st.name,url:l}).catch(()=>{});else A.copy(l)},
  qrdl(){const c=document.getElementById('qr'),a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='qrcode-cardapio.png';a.click()},
  qrpr(){window.print()}};
-async function save(path,data){try{await db.doc(path).set(data)}catch(e){toast('Não foi possível salvar. Verifique o login.')}}
+async function save(path,data){try{await db.doc(P(path)).set(data)}catch(e){toast('Não foi possível salvar. Verifique o login.')}}
 const catId=n=>'c_'+btoa(unescape(encodeURIComponent(n))).replace(/[^A-Za-z0-9]/g,'').slice(0,60);
-async function writeCats(list){const b=db.batch();list.forEach((c,i)=>{const id=c.id||catId(c.name);b.set(db.doc('categories/'+id),{id,name:c.name,on:c.on!==false,order:i})});await b.commit()}
+async function writeCats(list){const b=db.batch();list.forEach((c,i)=>{const id=c.id||catId(c.name);b.set(db.doc(P('categories/'+id)),{id,name:c.name,on:c.on!==false,order:i})});await b.commit()}
 async function ensureCat(n){if(!n||catList().some(c=>c.name==n&&!c.virtual))return;const cur=catList().filter(c=>c.name!=n);await writeCats([...cur,{name:n,on:true}])}
 async function moveCat(i,d){const l=catList(),j=i+d;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];await writeCats(l)}
 async function stock(o,next){const it=Array.isArray(o.items)?o.items:[];let sign=0;if(next>=1&&!o.stockDone)sign=-1;else if(next<0&&o.stockDone)sign=1;if(!sign)return;
- const by={};it.forEach(i=>{if(i.pid)by[i.pid]=(by[i.pid]||0)+i.q});for(const pid in by){const p=S.P.find(p=>p.id==pid);if(!p||!hasStock(p))continue;const n=Math.max(0,num(p.stock)+sign*by[pid]);await db.doc('products/'+pid).set({...p,stock:n,on:n==0?false:(sign>0&&num(p.stock)==0?true:p.on!==false)})}}
+ const by={};it.forEach(i=>{if(i.pid)by[i.pid]=(by[i.pid]||0)+i.q});for(const pid in by){const p=S.P.find(p=>p.id==pid);if(!p||!hasStock(p))continue;const n=Math.max(0,num(p.stock)+sign*by[pid]);await db.doc(P('products/'+pid)).set({...p,stock:n,on:n==0?false:(sign>0&&num(p.stock)==0?true:p.on!==false)})}}
 
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;if(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)&&t.type!='checkbox')return;A[t.dataset.a]?.(t.dataset.x,t)});
 document.addEventListener('change',e=>{const t=e.target;
@@ -362,33 +380,36 @@ document.addEventListener('input',e=>{const t=e.target,o=t.dataset.o;if(!o)retur
  if(t.dataset.r=='pv'){S.st={...S.st,...S.c};pal();return}
  if(t.dataset.r=='cli'||(o=='S'&&t.dataset.k=='q')){const id=t.id;render(1);const n=id?document.getElementById(id):document.querySelector('[data-r=cli]');if(n){n.focus();const l=n.value.length;n.setSelectionRange(l,l)}}});
 document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset?.o=='lg')A.login()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title=(S.st.name||'Loja')+' – Peça online'});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title=(S.st.name||'Cardápio')+' – Peça online'});
 
 /* ---------- dados ---------- */
 function watchOrders(){if(!S.adm){unsubO?.();unsubO=null;S.O=[];seenO=null;return}if(unsubO)return;
- unsubO=db.collection('orders').onSnapshot(s=>{const all=s.docs.map(d=>{const o=d.data();try{if(typeof o.items=='string')o.items=JSON.parse(o.items)}catch(e){o.items=[]}return o}).sort((a,b)=>b.at-a.at);
+ unsubO=db.collection(P('orders')).onSnapshot(s=>{const all=s.docs.map(d=>{const o=d.data();try{if(typeof o.items=='string')o.items=JSON.parse(o.items)}catch(e){o.items=[]}return o}).sort((a,b)=>b.at-a.at);
   const fresh=seenO?all.filter(o=>!seenO.has(o.id)):[];if(fresh.length){beep();document.title='🔔 Novo pedido!';try{if(window.Notification&&Notification.permission=='granted')new Notification('Novo pedido #'+fresh[0].n,{body:fresh[0].name+' · '+R(fresh[0].total)})}catch(e){}}
-  seenO=new Set(all.map(o=>o.id));S.O=all;render()},e=>console.warn(e))}
-function watchLast(){unsubL?.();unsubL=null;S.track=null;if(!S.last)return;if(Date.now()-S.last.at>864e5){S.last=null;lsSet('yk_last',null);return}
- unsubL=db.doc('status/'+S.last.id).onSnapshot(s=>{S.track=s.exists?s.data().st:0;render()},e=>console.warn(e))}
+  seenO=new Set(all.map(o=>o.id));S.O=all;render()},e=>{console.warn(e);if(e&&e.code=='permission-denied'&&S.adm&&!S.sa){toast('Este e-mail não tem acesso a esta loja.');A.logout()}})}
+function watchLojas(){unsubJ?.();unsubJ=null;if(!S.sa)return;unsubJ=db.collection('lojas').onSnapshot(s=>{S.LJ=s.docs.map(d=>({...d.data(),id:d.id??d.data().id}));render()},e=>console.warn(e))}
+function subscribeData(){unsubD.forEach(f=>f&&f());unsubD=[];const err=e=>{console.warn(e);if(e&&e.code=='permission-denied'&&!S.adm){S.off=true;render()}};
+ unsubD.push(db.doc(P('config/store')).onSnapshot(s=>{if(s.exists)S.st={...S.st,...s.data()};S.off=false;render()},err));
+ unsubD.push(db.collection(P('products')).onSnapshot(s=>{S.P=s.docs.map(d=>d.data()).sort((a,b)=>(soldOut(a)-soldOut(b))||String(a.name).localeCompare(String(b.name)));S.off=false;render()},err));
+ unsubD.push(db.collection(P('categories')).onSnapshot(s=>{S.C=s.docs.map(d=>d.data());render()},err))}
+function watchLast(){unsubL?.();unsubL=null;S.track=null;if(!S.last)return;if(Date.now()-S.last.at>864e5){S.last=null;lsSet('yk_last_'+LOJA,null);return}
+ unsubL=db.doc(P('status/'+S.last.id)).onSnapshot(s=>{S.track=s.exists?s.data().st:0;render()},e=>console.warn(e))}
 (function boot(){
  render(1);
- const ic=document.createElement('link');ic.rel='icon';ic.href=LOGO_DEFAULT;document.head.appendChild(ic);
- if(DEMO){db=LocalDB();if(!lsGet('yk_demo',null)){const P=(id,name,cat,price,desc,img,x)=>db.doc('products/'+id).set({id,name,cat,price,desc,...(img!=null?{img:GAL[img]}:{}),on:true,...x});
-  [['Caldos',0],['Pratos',1],['Bebidas',2]].forEach(([name,order])=>db.doc('categories/c_'+name).set({id:'c_'+name,name,on:true,order}));
-  P('d1','Caldo de Carne com Batata','Caldos',0,'Caldo caseiro, bem temperado, com carne macia e batata.',2,{sizes:'300 ml=12\n500 ml=18',groups:[{id:'g1',name:'Adicionais',req:false,max:0,items:'Torradas=3,50\nQueijo ralado=2\nBacon=4'}]});
-  P('d2','Caldo de Carne com Couve','Caldos',16,'Carne, batata e couve refogada na hora.',3,{promo:true,promoPrice:14});
-  P('d3','Caldo de Feijão','Caldos',0,'Feijão cremoso com carne seca e linguiça.',6,{sizes:'300 ml=13\n500 ml=19'});
-  P('d4','Caldo Cremoso do Dia','Caldos',15,'Sabor especial do dia. Pergunte no WhatsApp.',7,{stock:0});
-  P('d5','Prato de Carne com Macarrão','Pratos',0,'Carne, arroz, farofa e salada de macarrão.',4,{sizes:'Pequeno=22\nGrande=30',groups:[{id:'g2',name:'Acompanhamento',req:true,max:1,items:'Arroz\nArroz e feijão=2'}]});
-  P('d6','Arroz com Carne Acebolada','Pratos',28,'Carne grelhada com cebola e arroz soltinho.',8);
-  P('d7','Suco natural','Bebidas',8,'Copo de 400 ml.',null,{groups:[{id:'g3',name:'Sabor',req:true,max:1,items:'Laranja\nMaracujá\nLimão'}]});
-  P('d8','Refrigerante lata','Bebidas',6,'350 ml, gelado.',null);
-  db.doc('config/store').set({name:'YAKICALDO',open:true,wa:'5521971085650',prep:'30 a 45 min',min:15,freeFrom:80,fees:'Centro=5\nTijuca=7\nMéier=8',pay:'PIX\nDinheiro\nCartão de crédito\nCartão de débito',coupons:'DEMO10=10%',addr:'Rio de Janeiro – RJ'})}}else{try{firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore();auth=firebase.auth();auth.onAuthStateChanged(u=>{S.adm=!!u;watchOrders();render()})}catch(e){console.error(e)}}
+ const ic=document.createElement('link');ic.rel='icon';ic.href=LOGO();document.head.appendChild(ic);
+ if(DEMO){db=LocalDB();if(!lsGet('yk_demo',null)){const PR=(id,name,cat,price,desc,img,x)=>db.doc(P('products/'+id)).set({id,name,cat,price,desc,...(img!=null?{img:GAL[img]}:{}),on:true,...x});
+  [['Caldos',0],['Pratos',1],['Bebidas',2]].forEach(([name,order])=>db.doc(P('categories/c_'+name)).set({id:'c_'+name,name,on:true,order}));
+  PR('d1','Caldo de Carne com Batata','Caldos',0,'Caldo caseiro, bem temperado, com carne macia e batata.',2,{sizes:'300 ml=12\n500 ml=18',groups:[{id:'g1',name:'Adicionais',req:false,max:0,items:'Torradas=3,50\nQueijo ralado=2\nBacon=4'}]});
+  PR('d2','Caldo de Carne com Couve','Caldos',16,'Carne, batata e couve refogada na hora.',3,{promo:true,promoPrice:14});
+  PR('d3','Caldo de Feijão','Caldos',0,'Feijão cremoso com carne seca e linguiça.',6,{sizes:'300 ml=13\n500 ml=19'});
+  PR('d4','Caldo Cremoso do Dia','Caldos',15,'Sabor especial do dia. Pergunte no WhatsApp.',7,{stock:0});
+  PR('d5','Prato de Carne com Macarrão','Pratos',0,'Carne, arroz, farofa e salada de macarrão.',4,{sizes:'Pequeno=22\nGrande=30',groups:[{id:'g2',name:'Acompanhamento',req:true,max:1,items:'Arroz\nArroz e feijão=2'}]});
+  PR('d6','Arroz com Carne Acebolada','Pratos',28,'Carne grelhada com cebola e arroz soltinho.',8);
+  PR('d7','Suco natural','Bebidas',8,'Copo de 400 ml.',null,{groups:[{id:'g3',name:'Sabor',req:true,max:1,items:'Laranja\nMaracujá\nLimão'}]});
+  PR('d8','Refrigerante lata','Bebidas',6,'350 ml, gelado.',null);
+  db.doc(P('config/store')).set({name:'YAKICALDO',open:true,wa:'5521971085650',prep:'30 a 45 min',min:15,freeFrom:80,fees:'Centro=5\nTijuca=7\nMéier=8',pay:'PIX\nDinheiro\nCartão de crédito\nCartão de débito',coupons:'DEMO10=10%',addr:'Rio de Janeiro – RJ'})}}else{try{firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore();auth=firebase.auth();auth.onAuthStateChanged(async u=>{S.adm=!!u;S.sa=false;S.off=false;if(u){try{const d=await db.doc('admins/'+String(u.email||'').toLowerCase()).get();S.sa=d.exists}catch(e){}}unsubO?.();unsubO=null;subscribeData();watchOrders();watchLojas();render()})}catch(e){console.error(e)}}
  if(!db)return;
- db.doc('config/store').onSnapshot(s=>{if(s.exists)S.st={...S.st,...s.data()};render()},e=>console.warn(e));
- db.collection('products').onSnapshot(s=>{S.P=s.docs.map(d=>d.data()).sort((a,b)=>(soldOut(a)-soldOut(b))||String(a.name).localeCompare(String(b.name)));render()},e=>console.warn(e));
- db.collection('categories').onSnapshot(s=>{S.C=s.docs.map(d=>d.data());render()},e=>console.warn(e));
+ if(DEMO)subscribeData();
  watchLast();setInterval(()=>{if(!document.activeElement||!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){if(!S.sheet&&!S.m&&!S.done)render()}},60000);
 })();
 </script></body></html>
